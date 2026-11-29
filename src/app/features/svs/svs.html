@@ -1,0 +1,345 @@
+<mat-toolbar class="toolbar">
+  <button mat-icon-button (click)="goBack()">
+    <mat-icon>arrow_back</mat-icon>
+  </button>
+  <span class="brand">State {{ stateId }} — SvS</span>
+  <span class="spacer"></span>
+  @if (isAuthenticated()) {
+    <button mat-icon-button (click)="logout()">
+      <mat-icon>logout</mat-icon>
+    </button>
+  }
+</mat-toolbar>
+
+<div class="svs">
+  <p class="intro">
+    Every State vs State matchup, how prep and the castle battle went, and who held president. Winning both earns
+    supreme president, winning one earns regular president, and losing both means no president. A regular president
+    hands over to the next alliance in line every {{ regularTermDays }} days.
+    @if (!canEdit()) {
+      Only a state admin can change anything here.
+    }
+  </p>
+
+  <!-- Current president + next in line -->
+  <div class="summary">
+    <mat-card class="summary-card">
+      <mat-card-content>
+        <div class="label">President now</div>
+        @if (current(); as c) {
+          <div class="big">{{ allianceName(c.allianceId) }}</div>
+          <div>
+            <span class="chip" [class]="c.kind">{{ c.kind === 'supreme' ? 'Supreme' : 'Regular' }}</span>
+            @if (c.presidentName) { <span class="muted">{{ c.presidentName }}</span> }
+          </div>
+          <div class="muted">Since {{ c.startAt | date: 'MMM d, y' : 'UTC' }}</div>
+        } @else {
+          <div class="big muted">None recorded</div>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card class="summary-card">
+      <mat-card-content>
+        <div class="label">Next in line</div>
+        @if (nextAllianceId(); as next) {
+          <div class="big">{{ allianceName(next) }}</div>
+          @if (nextHandoverAt(); as at) {
+            <div class="muted">Regular handover due {{ at | date: 'MMM d, y' : 'UTC' }}</div>
+          } @else if (current()?.kind === 'supreme') {
+            <div class="muted">After the current supreme term</div>
+          }
+          @if (canEdit()) {
+            <button mat-button (click)="recordHandover()">Record handover</button>
+          }
+        } @else {
+          <div class="big muted">No rotation set</div>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card class="summary-card">
+      <mat-card-content>
+        <div class="label">Record</div>
+        <div class="big">{{ record().played }} played</div>
+        <div class="muted">Prep won {{ record().prepWins }} · Castle won {{ record().battleWins }} · Supreme {{ record().supreme }}</div>
+        @if (upcomingMatchup(); as u) {
+          <div class="muted">Next: vs {{ u.opponentStateId }} on {{ u.battleAt | date: 'MMM d' : 'UTC' }}</div>
+        }
+      </mat-card-content>
+    </mat-card>
+  </div>
+
+  <!-- President term form (shared by add / edit / prefilled from a result) -->
+  @if (termForm(); as f) {
+    <mat-card class="form-card">
+      <mat-card-header><mat-card-title>{{ f.id ? 'Edit president term' : 'Record president term' }}</mat-card-title></mat-card-header>
+      <mat-card-content>
+        <div class="form-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Started</mat-label>
+            <input matInput type="date" [(ngModel)]="f.startDate" />
+          </mat-form-field>
+          <mat-button-toggle-group [(ngModel)]="f.kind" aria-label="President kind">
+            <mat-button-toggle value="regular">Regular</mat-button-toggle>
+            <mat-button-toggle value="supreme">Supreme</mat-button-toggle>
+          </mat-button-toggle-group>
+        </div>
+        <div class="form-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Alliance</mat-label>
+            <mat-select [(ngModel)]="f.allianceId">
+              @for (a of alliances(); track a.id) {
+                <mat-option [value]="a.id">{{ a.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>President's name (optional)</mat-label>
+            <input matInput [(ngModel)]="f.presidentName" maxlength="60" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Earned by</mat-label>
+            <mat-select [(ngModel)]="f.matchupId">
+              <mat-option value="">2-week handover</mat-option>
+              @for (m of matchups(); track m.id) {
+                <mat-option [value]="m.id">{{ m.battleAt | date: 'MMM d, y' : 'UTC' }} vs {{ m.opponentStateId }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+        <div class="form-actions">
+          <button mat-flat-button color="primary" (click)="saveTerm()">Save</button>
+          <button mat-button (click)="termForm.set(null)">Cancel</button>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  }
+
+  <!-- Matchups -->
+  <div class="section-head">
+    <h2 class="section-title">Matchups</h2>
+    @if (canEdit()) {
+      <button mat-stroked-button (click)="newMatchup()"><mat-icon>add</mat-icon> Add matchup</button>
+      <button mat-button (click)="showImport.set(!showImport())"><mat-icon>upload</mat-icon> Import history</button>
+    }
+  </div>
+
+  @if (showImport()) {
+    <mat-card class="form-card">
+      <mat-card-content>
+        <p class="hint">
+          Paste the history sheet: the row of dates, then one entry per date ("No Data", or Prep / Castle / Opposition).
+          "No Data" dates are skipped, and so are dates already on this page.
+        </p>
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>History sheet</mat-label>
+          <textarea matInput rows="6" [ngModel]="importText()" (ngModelChange)="importText.set($event)"></textarea>
+        </mat-form-field>
+        @if (importError()) {
+          <p class="error">{{ importError() }}</p>
+        } @else if (importText().trim()) {
+          <p>
+            {{ importRows().length }} new matchups found@if (importSkipped()) {, {{ importSkipped() }} already here}.
+          </p>
+        }
+        <div class="form-actions">
+          <button mat-flat-button color="primary" [disabled]="importRows().length === 0" (click)="runImport()">Import</button>
+          <button mat-button (click)="showImport.set(false)">Cancel</button>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  }
+
+  @if (matchupForm(); as f) {
+    <mat-card class="form-card">
+      <mat-card-header><mat-card-title>{{ f.id ? 'Edit matchup' : 'Add matchup' }}</mat-card-title></mat-card-header>
+      <mat-card-content>
+        <div class="form-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Battle day</mat-label>
+            <input matInput type="date" [(ngModel)]="f.battleDate" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Opponent state</mat-label>
+            <input matInput inputmode="numeric" [(ngModel)]="f.opponentStateId" placeholder="e.g. 3054" />
+          </mat-form-field>
+        </div>
+        <div class="form-row results">
+          <div>
+            <div class="label">Prep</div>
+            <mat-button-toggle-group [(ngModel)]="f.prepResult" aria-label="Prep result">
+              <mat-button-toggle value="win">Won</mat-button-toggle>
+              <mat-button-toggle value="loss">Lost</mat-button-toggle>
+              <mat-button-toggle value="">Not yet</mat-button-toggle>
+            </mat-button-toggle-group>
+          </div>
+          <div>
+            <div class="label">Castle battle</div>
+            <mat-button-toggle-group [(ngModel)]="f.battleResult" aria-label="Battle result">
+              <mat-button-toggle value="win">Won</mat-button-toggle>
+              <mat-button-toggle value="loss">Lost</mat-button-toggle>
+              <mat-button-toggle value="">Not yet</mat-button-toggle>
+            </mat-button-toggle-group>
+          </div>
+        </div>
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>Notes (optional)</mat-label>
+          <textarea matInput [(ngModel)]="f.notes" rows="2" maxlength="1000"></textarea>
+        </mat-form-field>
+        <div class="form-actions">
+          <button mat-flat-button color="primary" (click)="saveMatchup()">Save</button>
+          <button mat-button (click)="matchupForm.set(null)">Cancel</button>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  }
+
+  @if (matchups().length === 0) {
+    <p class="hint">No matchups recorded yet.</p>
+  } @else {
+    <div class="table-scroll">
+      <table class="svs-table">
+        <thead>
+          <tr>
+            <th>Battle day</th>
+            <th>Opponent</th>
+            <th>Prep</th>
+            <th>Castle</th>
+            <th>President</th>
+            @if (canEdit()) { <th></th> }
+          </tr>
+        </thead>
+        <tbody>
+          @for (m of matchups(); track m.id) {
+            <tr>
+              <td>{{ m.battleAt | date: 'MMM d, y' : 'UTC' }}</td>
+              <td>
+                State {{ m.opponentStateId }}
+                @if (m.notes) { <div class="muted small">{{ m.notes }}</div> }
+              </td>
+              <td><span class="result" [class]="m.prepResult ?? 'pending'">{{ m.prepResult === 'win' ? 'Won' : m.prepResult === 'loss' ? 'Lost' : '—' }}</span></td>
+              <td><span class="result" [class]="m.battleResult ?? 'pending'">{{ m.battleResult === 'win' ? 'Won' : m.battleResult === 'loss' ? 'Lost' : '—' }}</span></td>
+              <td>
+                @switch (outcome(m)) {
+                  @case ('supreme') { <span class="chip supreme">Supreme</span> }
+                  @case ('regular') { <span class="chip regular">Regular</span> }
+                  @case (null) { <span class="chip none">None</span> }
+                  @default { <span class="muted">—</span> }
+                }
+                @if (termFor(m); as t) {
+                  <span class="muted">{{ allianceName(t.allianceId) }}</span>
+                } @else if (canEdit() && outcome(m)) {
+                  <button mat-button class="small-btn" (click)="recordTermFor(m, outcome(m)!)">Who got it?</button>
+                }
+              </td>
+              @if (canEdit()) {
+                <td class="actions">
+                  <button mat-icon-button (click)="editMatchup(m)" aria-label="Edit"><mat-icon>edit</mat-icon></button>
+                  <button mat-icon-button (click)="deleteMatchup(m)" aria-label="Delete"><mat-icon>delete</mat-icon></button>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  <!-- President history -->
+  <div class="section-head">
+    <h2 class="section-title">President history</h2>
+    @if (canEdit()) {
+      <button mat-stroked-button (click)="recordHandover()"><mat-icon>add</mat-icon> Add term</button>
+    }
+  </div>
+  @if (terms().length === 0) {
+    <p class="hint">No president terms recorded yet.</p>
+  } @else {
+    <div class="table-scroll">
+      <table class="svs-table">
+        <thead>
+          <tr>
+            <th>Started</th>
+            <th>Alliance</th>
+            <th>Kind</th>
+            <th>Earned by</th>
+            @if (canEdit()) { <th></th> }
+          </tr>
+        </thead>
+        <tbody>
+          @for (t of terms(); track t.id) {
+            <tr [class.current-row]="t.id === current()?.id">
+              <td>{{ t.startAt | date: 'MMM d, y' : 'UTC' }}</td>
+              <td>
+                {{ allianceName(t.allianceId) }}
+                @if (t.presidentName) { <div class="muted small">{{ t.presidentName }}</div> }
+              </td>
+              <td><span class="chip" [class]="t.kind">{{ t.kind === 'supreme' ? 'Supreme' : 'Regular' }}</span></td>
+              <td class="muted">{{ t.matchupId ? matchupLabel(t.matchupId) : '2-week handover' }}</td>
+              @if (canEdit()) {
+                <td class="actions">
+                  <button mat-icon-button (click)="editTerm(t)" aria-label="Edit"><mat-icon>edit</mat-icon></button>
+                  <button mat-icon-button (click)="deleteTerm(t)" aria-label="Delete"><mat-icon>delete</mat-icon></button>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  <!-- Rotation order -->
+  <div class="section-head">
+    <h2 class="section-title">Rotation order</h2>
+    @if (canEdit() && !rotationDraft()) {
+      <button mat-button (click)="editRotation()"><mat-icon>edit</mat-icon> Edit</button>
+    }
+  </div>
+  <p class="hint">The order alliances take turns as president. After the last one it starts again at the top.</p>
+
+  @if (rotationDraft(); as draft) {
+    <mat-card class="form-card">
+      <mat-card-content>
+        <ol class="rotation">
+          @for (id of draft; track id; let i = $index) {
+            <li>
+              <span class="rotation-name">{{ allianceName(id) }}</span>
+              <button mat-icon-button (click)="moveInRotation(i, -1)" [disabled]="i === 0" aria-label="Move up"><mat-icon>arrow_upward</mat-icon></button>
+              <button mat-icon-button (click)="moveInRotation(i, 1)" [disabled]="i === draft.length - 1" aria-label="Move down"><mat-icon>arrow_downward</mat-icon></button>
+              <button mat-icon-button (click)="removeFromRotation(i)" aria-label="Remove"><mat-icon>close</mat-icon></button>
+            </li>
+          }
+        </ol>
+        <div class="form-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Add alliance</mat-label>
+            <mat-select [(ngModel)]="addAllianceId">
+              @for (a of rotationCandidates(); track a.id) {
+                <mat-option [value]="a.id">{{ a.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <button mat-button (click)="addToRotation()" [disabled]="!addAllianceId">Add</button>
+        </div>
+        <div class="form-actions">
+          <button mat-flat-button color="primary" (click)="saveRotation()">Save</button>
+          <button mat-button (click)="rotationDraft.set(null)">Cancel</button>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  } @else if (rotationOrder().length === 0) {
+    <p class="hint">No rotation set yet.</p>
+  } @else {
+    <ol class="rotation">
+      @for (id of rotationOrder(); track id) {
+        <li [class.current-row]="id === current()?.allianceId" [class.next-row]="id === nextAllianceId()">
+          <span class="rotation-name">{{ allianceName(id) }}</span>
+          @if (id === current()?.allianceId) { <span class="chip regular">Now</span> }
+          @if (id === nextAllianceId()) { <span class="chip next">Next</span> }
+        </li>
+      }
+    </ol>
+  }
+</div>

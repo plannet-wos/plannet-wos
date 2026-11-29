@@ -58,5 +58,12 @@ export const routes: Routes = [
     path: ':stateId/fortress',
     loadComponent: () => import('./features/fortress/fortress').then((m) => m.FortressComponent),
   },
+  {
+    // Public — no guard, same as ':stateId/fortress': SvS results and the president rotation are
+    // for the whole state to see. svs.ts's canEdit() gates the write controls to state_admin/
+    // superadmin; firestore.rules is what actually enforces that.
+    path: ':stateId/svs',
+    loadComponent: () => import('./features/svs/svs').then((m) => m.SvsComponent),
+  },
   { path: '**', redirectTo: 'dashboard' },
 ];

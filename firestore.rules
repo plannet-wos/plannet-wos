@@ -491,6 +491,70 @@ service cloud.firestore {
         && (myRank() == 0 || myAccount().stateId == stateId);
     }
 
+    // --- SvS history (plannet-wos /:stateId/svs) ----------------------
+    // Matchups, president terms and the president rotation order for one state. Same shape as
+    // fortress above: reads fully open (the whole state should see it), writes state_admin-or-
+    // above scoped to their own state (superadmin any state). Doc IDs aren't checked, same
+    // stance as fortress_holdings — an admin can only ever act inside their own stateId.
+    function isSvsEditor(stateId) {
+      return isActiveAccount() && myRank() <= 1 && (myRank() == 0 || myAccount().stateId == stateId);
+    }
+    function isSvsResult(v) {
+      return v == null || v in ['win', 'loss'];
+    }
+
+    match /svs_matchups/{id} {
+      allow read: if true;
+      allow create, update: if isSvsEditor(request.resource.data.stateId)
+        && (resource == null || resource.data.stateId == request.resource.data.stateId)
+        && request.resource.data.keys().hasOnly(['stateId', 'battleAt', 'opponentStateId', 'prepResult', 'battleResult', 'notes', 'updatedAt', 'updatedBy'])
+        && request.resource.data.keys().hasAll(['stateId', 'battleAt', 'opponentStateId', 'prepResult', 'battleResult', 'updatedAt', 'updatedBy'])
+        && request.resource.data.stateId is string
+        && request.resource.data.battleAt is int
+        && request.resource.data.opponentStateId is string
+        && request.resource.data.opponentStateId.matches('^[0-9]{1,5}$')
+        && isSvsResult(request.resource.data.prepResult)
+        && isSvsResult(request.resource.data.battleResult)
+        && (!('notes' in request.resource.data)
+              || (request.resource.data.notes is string && request.resource.data.notes.size() <= 1000))
+        && request.resource.data.updatedAt is number
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if isSvsEditor(resource.data.stateId);
+    }
+
+    // `allianceId` must be a real alliance of the same state, same get() check as fortress.
+    match /svs_presidents/{id} {
+      allow read: if true;
+      allow create, update: if isSvsEditor(request.resource.data.stateId)
+        && (resource == null || resource.data.stateId == request.resource.data.stateId)
+        && request.resource.data.keys().hasOnly(['stateId', 'startAt', 'kind', 'allianceId', 'presidentName', 'matchupId', 'updatedAt', 'updatedBy'])
+        && request.resource.data.keys().hasAll(['stateId', 'startAt', 'kind', 'allianceId', 'updatedAt', 'updatedBy'])
+        && request.resource.data.stateId is string
+        && request.resource.data.startAt is int
+        && request.resource.data.kind in ['regular', 'supreme']
+        && request.resource.data.allianceId is string
+        && get(/databases/$(database)/documents/alliances/$(request.resource.data.allianceId)).data.stateId == request.resource.data.stateId
+        && (!('presidentName' in request.resource.data)
+              || (request.resource.data.presidentName is string && request.resource.data.presidentName.size() <= 60))
+        && (!('matchupId' in request.resource.data) || request.resource.data.matchupId is string)
+        && request.resource.data.updatedAt is number
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if isSvsEditor(resource.data.stateId);
+    }
+
+    // One doc per state (doc ID == stateId): the order alliances take turns as president.
+    match /svs_rotation/{stateId} {
+      allow read: if true;
+      allow create, update: if isSvsEditor(stateId)
+        && request.resource.data.keys().hasOnly(['stateId', 'order', 'updatedAt', 'updatedBy'])
+        && request.resource.data.stateId == stateId
+        && request.resource.data.order is list
+        && request.resource.data.order.size() <= 50
+        && request.resource.data.updatedAt is number
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if isSvsEditor(stateId);
+    }
+
     // --- Alliance Wiki ------------------------------------------------
     // Who can publish/edit/delete an article can't be enforced here without
     // real Auth: the wiki must stay publicly readable, and any "proof of
