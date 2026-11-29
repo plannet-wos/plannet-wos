@@ -186,6 +186,11 @@ export class DashboardComponent {
     if (stateId) this.router.navigate([stateId, 'fortress']);
   }
 
+  goToSvs(): void {
+    const stateId = this.myAdminStateId();
+    if (stateId) this.router.navigate([stateId, 'svs']);
+  }
+
   goToLogin(): void {
     this.router.navigate(['/login']);
   }

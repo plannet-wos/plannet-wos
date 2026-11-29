@@ -27,6 +27,10 @@
         <mat-icon>castle</mat-icon>
         <span class="btn-label">Fortress</span>
       </button>
+      <button mat-button (click)="goToSvs()">
+        <mat-icon>emoji_events</mat-icon>
+        <span class="btn-label">SvS</span>
+      </button>
     }
 
     <button mat-icon-button [matMenuTriggerFor]="userMenu" class="profile-trigger" [title]="needsNickname() ? 'Set a nickname on your profile' : ''">
@@ -160,6 +164,15 @@
           <mat-card-content>
             <h3>Fortress</h3>
             <p>See which alliance holds each Stronghold and Fortress, decided by NAP vote</p>
+          </mat-card-content>
+        </mat-card>
+        <mat-card class="app-tile" (click)="goToSvs()">
+          <div class="tile-icon" style="background: #b8860b">
+            <mat-icon>emoji_events</mat-icon>
+          </div>
+          <mat-card-content>
+            <h3>SvS</h3>
+            <p>Matchups, prep and castle results, and the president rotation</p>
           </mat-card-content>
         </mat-card>
       }

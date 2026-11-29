@@ -1029,6 +1029,99 @@ await check('approver_directory: a renamed approver\'s entry becomes prunable', 
   await assertSucceeds(deleteDoc(doc(db, 'approver_directory/dir-sa')));
 });
 
+// --- SvS history (svs_matchups / svs_presidents / svs_rotation) ---
+const svsMatchup = (over = {}) => ({
+  stateId: '3038', battleAt: Date.UTC(2026, 10, 7), opponentStateId: '3047', prepResult: 'win', battleResult: 'loss',
+  updatedAt: 1, ...over,
+});
+const svsTerm = (over = {}) => ({
+  stateId: '3038', startAt: Date.UTC(2026, 10, 7), kind: 'regular', allianceId: '3038-eagle', updatedAt: 1, ...over,
+});
+
+await check('svs: anyone, signed out too, can read matchups, terms and rotation', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'svs_matchups/3038-seed'), { ...svsMatchup(), updatedBy: 'sa-3038' });
+    await setDoc(doc(ctx.firestore(), 'svs_presidents/3038-seed'), { ...svsTerm(), updatedBy: 'sa-3038' });
+    await setDoc(doc(ctx.firestore(), 'svs_rotation/3038'), { stateId: '3038', order: ['3038-eagle'], updatedAt: 1, updatedBy: 'sa-3038' });
+  });
+  const db = testEnv.unauthenticatedContext().firestore();
+  await assertSucceeds(getDoc(doc(db, 'svs_matchups/3038-seed')));
+  await assertSucceeds(getDoc(doc(db, 'svs_presidents/3038-seed')));
+  await assertSucceeds(getDoc(doc(db, 'svs_rotation/3038')));
+});
+
+await check('svs: a state_admin can record a matchup in their own state', async () => {
+  const db = testEnv.authenticatedContext('sa-3038').firestore();
+  await assertSucceeds(setDoc(doc(db, 'svs_matchups/3038-a'), { ...svsMatchup(), notes: 'close one', updatedBy: 'sa-3038' }));
+});
+
+await check('svs: a double loss (no president) and an unplayed round are valid matchups', async () => {
+  const db = testEnv.authenticatedContext('sa-3038').firestore();
+  await assertSucceeds(setDoc(doc(db, 'svs_matchups/3038-b'), { ...svsMatchup({ prepResult: 'loss', battleResult: 'loss' }), updatedBy: 'sa-3038' }));
+  await assertSucceeds(setDoc(doc(db, 'svs_matchups/3038-c'), { ...svsMatchup({ prepResult: null, battleResult: null }), updatedBy: 'sa-3038' }));
+});
+
+await check('svs: a state_admin cannot write another state\'s matchups', async () => {
+  const db = testEnv.authenticatedContext('sa-9999').firestore();
+  await assertFails(setDoc(doc(db, 'svs_matchups/3038-x'), { ...svsMatchup(), updatedBy: 'sa-9999' }));
+  await assertFails(deleteDoc(doc(db, 'svs_matchups/3038-seed')));
+});
+
+await check('svs: an R5 or signed-out visitor cannot write matchups', async () => {
+  await assertFails(setDoc(doc(testEnv.authenticatedContext('r5-eagle').firestore(), 'svs_matchups/3038-y'), { ...svsMatchup(), updatedBy: 'r5-eagle' }));
+  await assertFails(setDoc(doc(testEnv.unauthenticatedContext().firestore(), 'svs_matchups/3038-z'), svsMatchup()));
+});
+
+await check('svs: a superadmin can write any state\'s matchups', async () => {
+  const db = testEnv.authenticatedContext('super1').firestore();
+  await assertSucceeds(setDoc(doc(db, 'svs_matchups/9999-a'), { ...svsMatchup({ stateId: '9999' }), updatedBy: 'super1' }));
+});
+
+await check('svs: a matchup with a bad result, opponent or extra field is rejected', async () => {
+  const db = testEnv.authenticatedContext('sa-3038').firestore();
+  await assertFails(setDoc(doc(db, 'svs_matchups/3038-d'), { ...svsMatchup({ prepResult: 'draw' }), updatedBy: 'sa-3038' }));
+  await assertFails(setDoc(doc(db, 'svs_matchups/3038-d'), { ...svsMatchup({ opponentStateId: 'abc' }), updatedBy: 'sa-3038' }));
+  await assertFails(setDoc(doc(db, 'svs_matchups/3038-d'), { ...svsMatchup({ extra: 1 }), updatedBy: 'sa-3038' }));
+  await assertFails(setDoc(doc(db, 'svs_matchups/3038-d'), { ...svsMatchup(), updatedBy: 'someone-else' }));
+});
+
+await check('svs: a state_admin cannot move a matchup into another state', async () => {
+  const db = testEnv.authenticatedContext('super1').firestore();
+  await assertSucceeds(setDoc(doc(db, 'svs_matchups/9999-b'), { ...svsMatchup({ stateId: '9999' }), updatedBy: 'super1' }));
+  const sa = testEnv.authenticatedContext('sa-3038').firestore();
+  await assertFails(setDoc(doc(sa, 'svs_matchups/9999-b'), { ...svsMatchup(), updatedBy: 'sa-3038' }));
+});
+
+await check('svs: a state_admin can record a president term for one of their alliances', async () => {
+  const db = testEnv.authenticatedContext('sa-3038').firestore();
+  await assertSucceeds(setDoc(doc(db, 'svs_presidents/3038-a'), {
+    ...svsTerm({ kind: 'supreme', presidentName: 'Fab', matchupId: '3038-a' }), updatedBy: 'sa-3038',
+  }));
+});
+
+await check('svs: a term for a non-existent or other-state alliance is rejected', async () => {
+  const db = testEnv.authenticatedContext('sa-3038').firestore();
+  await assertFails(setDoc(doc(db, 'svs_presidents/3038-b'), { ...svsTerm({ allianceId: '3038-ghost' }), updatedBy: 'sa-3038' }));
+  const su = testEnv.authenticatedContext('super1').firestore();
+  await assertFails(setDoc(doc(su, 'svs_presidents/9999-b'), { ...svsTerm({ stateId: '9999' }), updatedBy: 'super1' }));
+});
+
+await check('svs: a term with a bad kind is rejected, and an R5 cannot write terms', async () => {
+  const db = testEnv.authenticatedContext('sa-3038').firestore();
+  await assertFails(setDoc(doc(db, 'svs_presidents/3038-c'), { ...svsTerm({ kind: 'king' }), updatedBy: 'sa-3038' }));
+  const r5 = testEnv.authenticatedContext('r5-eagle').firestore();
+  await assertFails(setDoc(doc(r5, 'svs_presidents/3038-c'), { ...svsTerm(), updatedBy: 'r5-eagle' }));
+});
+
+await check('svs: a state_admin can set and delete their own state\'s rotation, not another\'s', async () => {
+  const db = testEnv.authenticatedContext('sa-3038').firestore();
+  await assertSucceeds(setDoc(doc(db, 'svs_rotation/3038'), { stateId: '3038', order: ['3038-eagle', '3038-wolf'], updatedAt: 1, updatedBy: 'sa-3038' }));
+  await assertFails(setDoc(doc(db, 'svs_rotation/9999'), { stateId: '9999', order: [], updatedAt: 1, updatedBy: 'sa-3038' }));
+  await assertFails(setDoc(doc(db, 'svs_rotation/3038'), { stateId: '9999', order: [], updatedAt: 1, updatedBy: 'sa-3038' }));
+  await assertSucceeds(deleteDoc(doc(db, 'svs_presidents/3038-a')));
+  await assertSucceeds(deleteDoc(doc(db, 'svs_rotation/3038')));
+});
+
 await testEnv.cleanup();
 
 console.log(`\n${passed} passed`);
