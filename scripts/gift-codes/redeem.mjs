@@ -33,17 +33,16 @@ const REDEEM_URL = 'https://wos-giftcode-api.centurygame.com/api/gift_code';
 const ORIGIN = 'https://wos-giftcode.centurygame.com';
 const ENCRYPT_KEY = 'tB87#kPtkxqOS2'; // ships in Century Games' public web client
 
-// Only pages that serve plain HTTP clients. wostools.net, whiteoutsurvival-community.com and
-// destructoid.com answer 403 to automated requests, so they're left out on purpose rather than
-// worked around. Anything missed here can be added by hand via the workflow's `codes` input.
+// Only pages that serve plain HTTP clients; ldplayer.net, gamsgo.com, gameboost.com, wostools.net,
+// whiteoutsurvival-community.com and destructoid.com answer 403 to automated requests and are left
+// out on purpose. Order matters: new candidates are validated in this order and capped at
+// MAX_NEW_CANDIDATES per run, so the short, current lists go first. Beebom also carries a long
+// archive of old codes; those get validated (and remembered as dead) a few per run.
+// Anything missed can be added by hand via the workflow's `codes` input.
 const SOURCES = [
-  'https://www.pocketgamer.com/whiteout-survival/codes/',
-  'https://beebom.com/whiteout-survival-codes/',
-  'https://www.ldplayer.net/codes/whiteout-survival-latest-codes.html',
   'https://www.gamesradar.com/games/survival/whiteout-survival-codes-gift/',
-  'https://www.pockettactics.com/whiteout-survival/codes',
-  'https://www.gamsgo.com/blog/whiteout-survival-gift-codes',
-  'https://gameboost.com/blog/whiteout-survival-codes',
+  'https://beebom.com/whiteout-survival-codes/',
+  'https://www.pocketgamer.com/whiteout-survival/codes/',
 ];
 
 const DELAY_MS = 1200;            // between players
