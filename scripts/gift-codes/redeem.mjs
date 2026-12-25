@@ -38,6 +38,12 @@ const ENCRYPT_KEY = 'tB87#kPtkxqOS2'; // ships in Century Games' public web clie
 // worked around. Anything missed here can be added by hand via the workflow's `codes` input.
 const SOURCES = [
   'https://www.pocketgamer.com/whiteout-survival/codes/',
+  'https://beebom.com/whiteout-survival-codes/',
+  'https://www.ldplayer.net/codes/whiteout-survival-latest-codes.html',
+  'https://www.gamesradar.com/games/survival/whiteout-survival-codes-gift/',
+  'https://www.pockettactics.com/whiteout-survival/codes',
+  'https://www.gamsgo.com/blog/whiteout-survival-gift-codes',
+  'https://gameboost.com/blog/whiteout-survival-codes',
 ];
 
 const DELAY_MS = 1200;            // between players
