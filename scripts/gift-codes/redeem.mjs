@@ -43,6 +43,8 @@ const SOURCES = [
   // Whiteout Survival's own wiki (Century Games): lists codes from the in-game Chief Concierge posts,
   // usually the same day they appear, ahead of the gaming news sites below.
   'https://whiteoutsurvival.wiki/article/en/giftcodes-2',
+  // WoSTools' public Telegram channel, via Telegram's own public web preview of channel posts.
+  'https://t.me/s/wostools',
   'https://www.gamesradar.com/games/survival/whiteout-survival-codes-gift/',
   'https://beebom.com/whiteout-survival-codes/',
   'https://www.pocketgamer.com/whiteout-survival/codes/',
