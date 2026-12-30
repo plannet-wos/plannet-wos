@@ -40,6 +40,9 @@ const ENCRYPT_KEY = 'tB87#kPtkxqOS2'; // ships in Century Games' public web clie
 // archive of old codes; those get validated (and remembered as dead) a few per run.
 // Anything missed can be added by hand via the workflow's `codes` input.
 const SOURCES = [
+  // Whiteout Survival's own wiki (Century Games): lists codes from the in-game Chief Concierge posts,
+  // usually the same day they appear, ahead of the gaming news sites below.
+  'https://whiteoutsurvival.wiki/article/en/giftcodes-2',
   'https://www.gamesradar.com/games/survival/whiteout-survival-codes-gift/',
   'https://beebom.com/whiteout-survival-codes/',
   'https://www.pocketgamer.com/whiteout-survival/codes/',
